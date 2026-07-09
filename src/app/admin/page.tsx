@@ -859,6 +859,18 @@ const FIELD_POSITIONS = [
   "Left Field",
 ];
 
+/**
+ * Field position for a batting slot (0-based). Slots past the 9 positions
+ * double up walking backward from the end of the list — 10th batter joins
+ * Left Field, 11th Ctr Field, and so on — wrapping again if every position
+ * is already doubled.
+ */
+function fieldPositionFor(slot: number): string {
+  if (slot < FIELD_POSITIONS.length) return FIELD_POSITIONS[slot];
+  const overflow = (slot - FIELD_POSITIONS.length) % FIELD_POSITIONS.length;
+  return FIELD_POSITIONS[FIELD_POSITIONS.length - 1 - overflow];
+}
+
 type LineupTabProps = {
   players: Player[];
   setPlayers: React.Dispatch<React.SetStateAction<Player[]>>;
@@ -950,7 +962,7 @@ function LineupTab({ players, setPlayers, absentIds, setAbsentIds, loaded, setLo
       batPosition: i + 1,
       playerId: p.id,
       playerName: p.firstName,
-      fieldPosition: FIELD_POSITIONS[i] ?? "—",
+      fieldPosition: fieldPositionFor(i),
     }));
     const log: LineupLog = {
       id: `lineup-${Date.now()}`,
@@ -1080,6 +1092,7 @@ function LineupTab({ players, setPlayers, absentIds, setAbsentIds, loaded, setLo
 
 function LineupGrid({ activePlayers }: { activePlayers: Player[] }) {
   const { currentId, play } = useAudioPlayer();
+  const rowCount = Math.max(FIELD_POSITIONS.length, activePlayers.length);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-team-green/15 bg-white">
@@ -1094,7 +1107,7 @@ function LineupGrid({ activePlayers }: { activePlayers: Player[] }) {
           Field
         </span>
       </div>
-      {Array.from({ length: 9 }, (_, i) => {
+      {Array.from({ length: rowCount }, (_, i) => {
         const player = activePlayers[i];
         const song = player?.song;
         const isPlaying = currentId === player?.id;
@@ -1109,7 +1122,7 @@ function LineupGrid({ activePlayers }: { activePlayers: Player[] }) {
             key={i}
             className={clsx(
               "flex items-center gap-2 px-3 py-2.5",
-              i < 8 && "border-b border-team-green/10",
+              i < rowCount - 1 && "border-b border-team-green/10",
               !player && "opacity-35"
             )}
           >
@@ -1164,7 +1177,7 @@ function LineupGrid({ activePlayers }: { activePlayers: Player[] }) {
             </div>
 
             <span className="w-[72px] shrink-0 text-right text-[12px] text-team-green/70">
-              {FIELD_POSITIONS[i]}
+              {fieldPositionFor(i)}
             </span>
           </div>
         );
