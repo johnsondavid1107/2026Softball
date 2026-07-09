@@ -6,11 +6,13 @@ import { SCHEDULE, TEAMS } from "@/lib/schedule";
 import { CalendarLinkCard } from "@/components/CalendarLinks";
 import { AddPlayerForm } from "@/components/AddPlayerForm";
 import { AudioProvider, useAudioPlayer } from "@/components/AudioProvider";
+import { LiveTab } from "@/components/LiveTab";
+import { loadStoredOrder, saveOrderToStorage, applyStoredOrder } from "@/lib/lineupOrder";
 import type { Player } from "@/lib/players";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Tab = "banner" | "schedule" | "subscribers" | "lineup" | "roster" | "history";
+type Tab = "live" | "banner" | "schedule" | "subscribers" | "lineup" | "roster" | "history";
 
 // ─── Local types ──────────────────────────────────────────────────────────────
 
@@ -131,7 +133,7 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 
 function AdminDashboard({ onLogout }: { onLogout: () => void }) {
-  const [tab, setTab] = useState<Tab>("banner");
+  const [tab, setTab] = useState<Tab>("live");
 
   // Lineup state lives here so it survives tab switches
   const [lineupPlayers, setLineupPlayers] = useState<Player[]>([]);
@@ -147,7 +149,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     <div>
       {/* Tab bar — scrollable so all 6 tabs fit on narrow screens */}
       <div className="flex overflow-x-auto border-b border-team-green/10 bg-white scrollbar-none">
-        {(["banner", "schedule", "subscribers", "lineup", "roster", "history"] as Tab[]).map((t) => (
+        {(["live", "banner", "schedule", "subscribers", "lineup", "roster", "history"] as Tab[]).map((t) => (
           <button
             key={t}
             type="button"
@@ -165,6 +167,16 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       </div>
 
       <div className="px-4 py-5">
+        {tab === "live" && (
+          <LiveTab
+            players={lineupPlayers}
+            setPlayers={setLineupPlayers}
+            absentIds={lineupAbsentIds}
+            setAbsentIds={setLineupAbsentIds}
+            loaded={lineupLoaded}
+            setLoaded={setLineupLoaded}
+          />
+        )}
         {tab === "banner" && <BannerTab />}
         {tab === "schedule" && <GamesTab />}
         {tab === "subscribers" && <SubscribersTab />}
@@ -856,40 +868,7 @@ type LineupTabProps = {
   setLoaded: React.Dispatch<React.SetStateAction<boolean>>;
 };
 
-const LINEUP_LS_KEY = "afc-lineup-order";
-
-/** Read saved player-ID order from localStorage. Returns null if nothing saved. */
-function loadStoredOrder(): string[] | null {
-  try {
-    const raw = localStorage.getItem(LINEUP_LS_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as string[];
-  } catch {
-    return null;
-  }
-}
-
-/** Persist current player-ID order to localStorage. */
-function saveOrderToStorage(players: Player[]) {
-  try {
-    localStorage.setItem(LINEUP_LS_KEY, JSON.stringify(players.map((p) => p.id)));
-  } catch { }
-}
-
-/**
- * Apply a saved ID order to a freshly fetched player list.
- * - Players in the saved order appear first (in that order).
- * - Any new players not in the saved order are appended sorted by jersey number.
- */
-function applyStoredOrder(fetched: Player[], savedIds: string[]): Player[] {
-  const byId = Object.fromEntries(fetched.map((p) => [p.id, p]));
-  const ordered = savedIds.filter((id) => byId[id]).map((id) => byId[id]);
-  const savedSet = new Set(savedIds);
-  const newPlayers = fetched
-    .filter((p) => !savedSet.has(p.id))
-    .sort((a, b) => a.jerseyNumber - b.jerseyNumber);
-  return [...ordered, ...newPlayers];
-}
+// Lineup localStorage helpers live in @/lib/lineupOrder — shared with LiveTab.
 
 function LineupTab({ players, setPlayers, absentIds, setAbsentIds, loaded, setLoaded }: LineupTabProps) {
   const [fetching, setFetching] = useState(false);

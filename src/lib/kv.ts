@@ -11,6 +11,7 @@
 
 import { Redis } from "@upstash/redis";
 import type { Player } from "./players";
+import type { LiveGame } from "./liveGame";
 
 const url =
   process.env.UPSTASH_REDIS_REST_URL ??
@@ -38,6 +39,7 @@ const KEYS = {
   roster: "roster",
   addedGames: "added-games",
   lineupLogs: "lineup-logs",
+  liveGame: "live-game",
   eventOverride: (id: string) => `event:${id}`,
   eventSeq: (id: string) => `event:${id}:seq`,
 } as const;
@@ -230,4 +232,18 @@ export async function saveLineupLog(log: LineupLog): Promise<void> {
 
 export async function clearLineupLogs(): Promise<void> {
   await redis.del(KEYS.lineupLogs);
+}
+
+// ─── Live game scoring ────────────────────────────────────────────────────────
+
+export async function getLiveGame(): Promise<LiveGame | null> {
+  return redis.get<LiveGame>(KEYS.liveGame);
+}
+
+export async function setLiveGame(game: LiveGame): Promise<void> {
+  await redis.set(KEYS.liveGame, game);
+}
+
+export async function clearLiveGame(): Promise<void> {
+  await redis.del(KEYS.liveGame);
 }
