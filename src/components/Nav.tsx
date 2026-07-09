@@ -22,6 +22,7 @@ function formatClock(d: Date): { date: string; time: string } {
 export function Nav() {
   const pathname = usePathname();
   const [now, setNow] = useState(() => new Date());
+  const [gameLive, setGameLive] = useState(false);
 
   useEffect(() => {
     // Tick every second. Cheap — only updates the two small strings in the nav.
@@ -31,6 +32,27 @@ export function Nav() {
 
   const { date, time } = formatClock(now);
   const isAdmin = pathname?.startsWith("/admin") ?? false;
+
+  useEffect(() => {
+    // Light up the Live tab's dot while a game is being scored.
+    if (isAdmin) return;
+    let active = true;
+    async function check() {
+      try {
+        const r = await fetch("/api/live");
+        if (r.ok && active) {
+          const d = await r.json();
+          setGameLive(d?.status === "live");
+        }
+      } catch { }
+    }
+    check();
+    const id = setInterval(check, 60_000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [isAdmin]);
 
   return (
     <header className="safe-top sticky top-0 z-40 bg-team-green text-team-cream shadow-card">
@@ -66,6 +88,12 @@ export function Nav() {
             label="Roster"
             active={pathname?.startsWith("/roster") ?? false}
           />
+          <NavTab
+            href="/live"
+            label="Live"
+            active={pathname?.startsWith("/live") ?? false}
+            dot={gameLive}
+          />
         </nav>
       )}
     </header>
@@ -76,10 +104,12 @@ function NavTab({
   href,
   label,
   active,
+  dot = false,
 }: {
   href: string;
   label: string;
   active: boolean;
+  dot?: boolean;
 }) {
   return (
     <Link
@@ -91,7 +121,12 @@ function NavTab({
           : "text-team-cream/75 border-b-2 border-transparent"
       )}
     >
-      {label}
+      <span className="relative">
+        {label}
+        {dot && (
+          <span className="absolute -right-2.5 top-0 h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />
+        )}
+      </span>
     </Link>
   );
 }
