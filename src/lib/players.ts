@@ -23,6 +23,12 @@ export type Player = {
   firstName: string;
   jerseyNumber: number;
   song?: WalkOutSong;
+  /**
+   * Defensive position this girl is locked to (a position id from defense.ts,
+   * e.g. "ROV"). When set, she is pinned there every inning and never rotates.
+   * Undefined = rotates normally.
+   */
+  lockedPosition?: string;
 };
 
 export const PLACEHOLDER_ROSTER: Player[] = [];
