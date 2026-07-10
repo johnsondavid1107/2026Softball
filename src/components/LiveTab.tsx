@@ -22,6 +22,7 @@ import {
   manualRun,
   moveRunner,
   onDeckBatter,
+  pushBatterDown,
   recordBatterResult,
   recordTeamOut,
   runnerOut,
@@ -228,6 +229,7 @@ export function LiveTab({
                 weBat={weBat}
                 onBaseTap={handleBaseTap}
                 onBatter={(r) => apply(recordBatterResult(game, r))}
+                onPush={() => apply(pushBatterDown(game))}
                 onRun={() => apply(manualRun(game))}
                 onTeamOut={() => apply(recordTeamOut(game))}
                 onUndo={() => apply(undo(game), { debounce: false })}
@@ -355,6 +357,7 @@ function ScorePanel({
   weBat,
   onBaseTap,
   onBatter,
+  onPush,
   onRun,
   onTeamOut,
   onUndo,
@@ -368,6 +371,7 @@ function ScorePanel({
   weBat: boolean;
   onBaseTap: (base: BaseIndex) => void;
   onBatter: (r: "single" | "double" | "triple" | "homer" | "walk" | "out") => void;
+  onPush: () => void;
   onRun: () => void;
   onTeamOut: () => void;
   onUndo: () => void;
@@ -470,6 +474,15 @@ function ScorePanel({
                           {batterPlaying ? <PauseIcon /> : <PlayIcon />}
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={onPush}
+                        disabled={game.battingOrder.length < 3}
+                        aria-label={`Move ${batter.name} two spots down the batting order`}
+                        className="tap flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-team-cream/60 text-team-cream transition-transform active:scale-95 disabled:opacity-40"
+                      >
+                        <PushDownIcon />
+                      </button>
                     </div>
                   </div>
                   {onDeck && (
@@ -887,6 +900,23 @@ function PauseIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
       <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+    </svg>
+  );
+}
+
+function PushDownIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 5v13M6 12l6 6 6-6" />
     </svg>
   );
 }

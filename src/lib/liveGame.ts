@@ -51,6 +51,13 @@ export type LiveGameCore = {
   them: number;
   bases: [LiveRunner | null, LiveRunner | null, LiveRunner | null];
   battingOrder: LiveBatter[];
+  /**
+   * The lineup exactly as set at game start. `battingOrder` above is a working
+   * copy that a "push down" can reorder; this pristine copy is restored on every
+   * side switch, so a push never carries past the current inning. Optional so
+   * games started before this feature still deserialize.
+   */
+  originalOrder?: LiveBatter[];
   nextBatterIdx: number;
   /** Chronological play-by-play. Doubles as the source for all log views. */
   events: LiveEvent[];
@@ -62,7 +69,7 @@ export type LiveGame = LiveGameCore & {
 };
 
 /** Shape served to parents — no undo history, events pre-filtered to our runs. */
-export type LivePublicGame = Omit<LiveGameCore, "events"> & {
+export type LivePublicGame = Omit<LiveGameCore, "events" | "originalOrder"> & {
   runLog: LiveEvent[];
 };
 
@@ -104,7 +111,7 @@ export function canUndo(g: LiveGame): boolean {
 }
 
 export function toPublicGame(g: LiveGame): LivePublicGame {
-  const { history: _history, events, ...core } = g;
+  const { history: _history, events, originalOrder: _originalOrder, ...core } = g;
   return {
     ...core,
     runLog: events.filter((e) => e.kind === "run" && e.team === "us"),
@@ -205,6 +212,7 @@ export function createGame(order: LiveBatter[], weBatFirst: boolean): LiveGame {
     them: 0,
     bases: [null, null, null],
     battingOrder: order,
+    originalOrder: JSON.parse(JSON.stringify(order)) as LiveBatter[],
     nextBatterIdx: 0,
     events: [],
     history: [],
@@ -262,6 +270,35 @@ export function recordBatterResult(g: LiveGame, result: BatterResult): LiveGame 
   }
 
   draft.nextBatterIdx = (draft.nextBatterIdx + 1) % draft.battingOrder.length;
+  return commit(draft, history);
+}
+
+/**
+ * Push the current batter two spots down the order — e.g. she has to step out,
+ * so the coach wants a live batter up AND one on deck ahead of her. Only the
+ * working `battingOrder` is reordered (the two batters behind her each move up
+ * one); `originalOrder` is untouched, so `switchSides` returns her to her real
+ * slot next inning. The pointer doesn't advance — the next batter is now up.
+ * No-op with fewer than 3 batters. Undoable like any other action.
+ */
+export function pushBatterDown(g: LiveGame): LiveGame {
+  const n = g.battingOrder.length;
+  if (n < 3) return g;
+  const { draft, history } = beginAction(g);
+  // Back-fill for a game that started before this feature, so the reset
+  // baseline captures the true pre-push order.
+  if (!draft.originalOrder) {
+    draft.originalOrder = JSON.parse(JSON.stringify(draft.battingOrder)) as LiveBatter[];
+  }
+  const i = draft.nextBatterIdx % n;
+  const moved = draft.battingOrder[i];
+  const PUSH = 2;
+  // Left-rotate the window of the next (PUSH + 1) batters by one spot.
+  for (let j = 0; j < PUSH; j++) {
+    draft.battingOrder[(i + j) % n] = draft.battingOrder[(i + j + 1) % n];
+  }
+  draft.battingOrder[(i + PUSH) % n] = moved;
+  pushEvent(draft, "info", `${batterLabel(moved)} moved down in the order`);
   return commit(draft, history);
 }
 
@@ -333,6 +370,16 @@ export function switchSides(g: LiveGame): LiveGame {
   }
   draft.outs = 0;
   draft.bases = [null, null, null];
+  // A push only reorders the working lineup for the current inning. Restore the
+  // pristine order, but resume from whoever is genuinely up next — so if the
+  // inning ends while a girl is still pushed down, the reset never makes anyone
+  // bat twice or get skipped across the break.
+  if (draft.originalOrder && draft.battingOrder.length > 0) {
+    const nextUp = draft.battingOrder[draft.nextBatterIdx % draft.battingOrder.length];
+    draft.battingOrder = JSON.parse(JSON.stringify(draft.originalOrder)) as LiveBatter[];
+    const resumeIdx = draft.battingOrder.findIndex((b) => b.playerId === nextUp.playerId);
+    if (resumeIdx >= 0) draft.nextBatterIdx = resumeIdx;
+  }
   return commit(draft, history);
 }
 
