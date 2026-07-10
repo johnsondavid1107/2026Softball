@@ -7,12 +7,13 @@ import { CalendarLinkCard } from "@/components/CalendarLinks";
 import { AddPlayerForm } from "@/components/AddPlayerForm";
 import { AudioProvider, useAudioPlayer } from "@/components/AudioProvider";
 import { LiveTab } from "@/components/LiveTab";
+import { DefenseTab } from "@/components/DefenseTab";
 import { loadStoredOrder, saveOrderToStorage, applyStoredOrder } from "@/lib/lineupOrder";
 import type { Player } from "@/lib/players";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Tab = "live" | "banner" | "schedule" | "subscribers" | "lineup" | "roster" | "history";
+type Tab = "live" | "defense" | "banner" | "schedule" | "subscribers" | "lineup" | "roster" | "history";
 
 // ─── Local types ──────────────────────────────────────────────────────────────
 
@@ -149,7 +150,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     <div>
       {/* Tab bar — scrollable so all 6 tabs fit on narrow screens */}
       <div className="flex overflow-x-auto border-b border-team-green/10 bg-white scrollbar-none">
-        {(["live", "banner", "schedule", "subscribers", "lineup", "roster", "history"] as Tab[]).map((t) => (
+        {(["live", "defense", "banner", "schedule", "subscribers", "lineup", "roster", "history"] as Tab[]).map((t) => (
           <button
             key={t}
             type="button"
@@ -173,6 +174,15 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
             setPlayers={setLineupPlayers}
             absentIds={lineupAbsentIds}
             setAbsentIds={setLineupAbsentIds}
+            loaded={lineupLoaded}
+            setLoaded={setLineupLoaded}
+          />
+        )}
+        {tab === "defense" && (
+          <DefenseTab
+            players={lineupPlayers}
+            setPlayers={setLineupPlayers}
+            absentIds={lineupAbsentIds}
             loaded={lineupLoaded}
             setLoaded={setLineupLoaded}
           />
