@@ -5,6 +5,7 @@ import clsx from "clsx";
 import type { Player } from "@/lib/players";
 import { loadStoredOrder, applyStoredOrder } from "@/lib/lineupOrder";
 import { LiveDiamond, OutsDots } from "@/components/LiveDiamond";
+import { AudioProvider, useAudioPlayer } from "@/components/AudioProvider";
 import {
   type BaseIndex,
   type LiveEvent,
@@ -51,6 +52,9 @@ type SheetState =
   | null;
 
 const BASE_NAMES = ["1st", "2nd", "3rd"] as const;
+
+/** Accidental double-tap window (ms). A second scoring tap sooner than this is ignored. */
+const DOUBLE_TAP_MS = 300;
 
 export function LiveTab({
   players,
@@ -113,8 +117,17 @@ export function LiveTab({
     });
   }
 
-  function apply(next: LiveGame) {
+  // Swallow accidental double-taps: a second scoring tap within DOUBLE_TAP_MS of
+  // the previous one is ignored, so a fat-fingered OUT can't register twice
+  // (which would both add an extra out and skip the next batter). Undo is exempt.
+  const lastActionAt = useRef(0);
+  function apply(next: LiveGame, opts?: { debounce?: boolean }) {
     if (!game || next === game) return;
+    if (opts?.debounce !== false) {
+      const now = Date.now();
+      if (now - lastActionAt.current < DOUBLE_TAP_MS) return;
+      lastActionAt.current = now;
+    }
     setGame(next);
     queuePersist(next);
     if (next.status === "live" && next.outs >= 3) {
@@ -208,19 +221,22 @@ export function LiveTab({
           </div>
 
           {view === "score" ? (
-            <ScorePanel
-              game={game}
-              weBat={weBat}
-              onBaseTap={handleBaseTap}
-              onBatter={(r) => apply(recordBatterResult(game, r))}
-              onRun={() => apply(manualRun(game))}
-              onTeamOut={() => apply(recordTeamOut(game))}
-              onUndo={() => apply(undo(game))}
-              onEndHalf={() => setSheet({ kind: "switch" })}
-              onFinal={() => setSheet({ kind: "final" })}
-              onDiscard={() => setSheet({ kind: "discard" })}
-              onStartNew={() => setShowStart(true)}
-            />
+            <AudioProvider>
+              <ScorePanel
+                game={game}
+                players={players}
+                weBat={weBat}
+                onBaseTap={handleBaseTap}
+                onBatter={(r) => apply(recordBatterResult(game, r))}
+                onRun={() => apply(manualRun(game))}
+                onTeamOut={() => apply(recordTeamOut(game))}
+                onUndo={() => apply(undo(game), { debounce: false })}
+                onEndHalf={() => setSheet({ kind: "switch" })}
+                onFinal={() => setSheet({ kind: "final" })}
+                onDiscard={() => setSheet({ kind: "discard" })}
+                onStartNew={() => setShowStart(true)}
+              />
+            </AudioProvider>
           ) : (
             <LogPanel
               events={game.events}
@@ -335,6 +351,7 @@ export function LiveTab({
 
 function ScorePanel({
   game,
+  players,
   weBat,
   onBaseTap,
   onBatter,
@@ -347,6 +364,7 @@ function ScorePanel({
   onStartNew,
 }: {
   game: LiveGame;
+  players: Player[];
   weBat: boolean;
   onBaseTap: (base: BaseIndex) => void;
   onBatter: (r: "single" | "double" | "triple" | "homer" | "walk" | "out") => void;
@@ -361,6 +379,10 @@ function ScorePanel({
   const live = game.status === "live";
   const batter = currentBatter(game);
   const onDeck = onDeckBatter(game);
+  const { currentId, play } = useAudioPlayer();
+  const batterPlayer = batter ? players.find((p) => p.id === batter.playerId) : undefined;
+  const batterPreview = batterPlayer?.song?.previewUrl;
+  const batterPlaying = !!batter && currentId === batter.playerId;
 
   return (
     <div>
@@ -425,8 +447,29 @@ function ScorePanel({
                     <div className="text-[10px] font-bold uppercase tracking-widest text-team-gold">
                       At bat
                     </div>
-                    <div className="text-xl font-black leading-tight">
-                      {batterLabel(batter)}
+                    <div className="flex items-center gap-2">
+                      <span className="text-xl font-black leading-tight">
+                        {batterLabel(batter)}
+                      </span>
+                      {batterPreview && (
+                        <button
+                          type="button"
+                          onClick={() => play(batter.playerId, batterPreview)}
+                          aria-label={
+                            batterPlaying
+                              ? `Stop ${batterPlayer?.song?.trackName ?? "walk-out song"}`
+                              : `Play ${batterPlayer?.song?.trackName ?? "walk-out song"}`
+                          }
+                          className={clsx(
+                            "tap flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95",
+                            batterPlaying
+                              ? "bg-team-cream text-team-green-dark"
+                              : "bg-team-gold text-team-green-dark"
+                          )}
+                        >
+                          {batterPlaying ? <PauseIcon /> : <PlayIcon />}
+                        </button>
+                      )}
                     </div>
                   </div>
                   {onDeck && (
@@ -829,5 +872,21 @@ function SheetCancel({ onClick, label = "Cancel" }: { onClick: () => void; label
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
     <h2 className="mb-3 text-lg font-black text-team-green-dark">{children}</h2>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M8 5v14l11-7z" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+    </svg>
   );
 }
